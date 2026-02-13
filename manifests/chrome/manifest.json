@@ -1,0 +1,52 @@
+{
+    "manifest_version": 3,
+    "name": "Fuzzy Search",
+    "version": "0.1.0",
+    "description": "Fuzzy search bookmarks and open tabs.",
+    "permissions": [
+        "bookmarks",
+        "tabs",
+        "scripting"
+    ],
+    "host_permissions": [
+        "<all_urls>"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "<all_urls>"
+            ],
+            "js": [
+                "content.js"
+            ],
+            "css": [
+                "ui.css"
+            ]
+        }
+    ],
+    "commands": {
+        "_execute_action": {
+            "suggested_key": {
+                "default": "Ctrl+Shift+K",
+                "mac": "Command+Shift+K"
+            },
+            "description": "Toggle fuzzy search overlay"
+        }
+    },
+    "web_accessible_resources": [
+        {
+            "resources": [
+                "ui.css"
+            ],
+            "matches": [
+                "<all_urls>"
+            ]
+        }
+    ],
+    "action": {
+        "default_title": "Fuzzy Search"
+    }
+}
