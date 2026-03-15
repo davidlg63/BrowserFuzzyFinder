@@ -7,7 +7,6 @@ import {
     ExtensionMessage,
     SearchResponse
 } from '../common/messages';
-import { Item } from '../common/types';
 import { SearchOverlay } from './search-overlay';
 import { browserAPI } from '../common/browser-polyfill';
 
@@ -33,18 +32,24 @@ function getOverlay(): SearchOverlay {
     return overlay;
 }
 
-browserAPI.runtime.onMessage.addListener((message: ExtensionMessage, sender, sendResponse) => {
-    console.log('CS: Message received', message);
+browserAPI.runtime.onMessage.addListener((message: ExtensionMessage, _sender: any, _sendResponse: any) => {
+    console.log('content_script: Message received', message);
     if (message.type === MSG_TOGGLE_OVERLAY) {
-        const ui = getOverlay();
-        if (ui.isVisible()) {
-            ui.hide();
-        } else {
-            ui.show();
-        }
+        toggleOverlay();
     } else if (message.type === MSG_SEARCH_RESPONSE) {
         const res = message as SearchResponse;
+        console.log(`Response from search: ${res.results.map(result => `${result.item.title}`)}`)
         const ui = getOverlay();
         ui.setResults(res.results);
     }
 });
+
+function toggleOverlay() {
+    const ui = getOverlay();
+    if (ui.isVisible()) {
+        ui.hide();
+    } else {
+        ui.show();
+    }
+}
+

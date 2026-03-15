@@ -4,7 +4,8 @@ import { Item } from '../src/common/types';
 
 // Mock chrome API
 const mockOnMessageAddListener = jest.fn();
-const mockSendMessage = jest.fn();
+const mockRuntimeSendMessage = jest.fn();
+const mockTabsSendMessage = jest.fn();
 const mockTabsUpdate = jest.fn();
 const mockTabsCreate = jest.fn();
 const mockTabsGet = jest.fn();
@@ -17,13 +18,14 @@ global.chrome = {
         onMessage: {
             addListener: mockOnMessageAddListener,
         },
-        sendMessage: mockSendMessage,
+        sendMessage: mockRuntimeSendMessage,
     },
     tabs: {
         update: mockTabsUpdate,
         create: mockTabsCreate,
         query: mockTabsQuery,
         get: mockTabsGet,
+        sendMessage: mockTabsSendMessage,
     },
     windows: {
         update: mockWindowsUpdate,
@@ -79,16 +81,17 @@ describe('Background Script', () => {
         }]);
 
         const sendResponse = jest.fn();
+        const sender = { tab: { id: 42 } };
 
-        await handleMessage(request, {} as any, sendResponse);
+        await handleMessage(request, sender as any, sendResponse);
 
-        expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({
+        expect(mockTabsSendMessage).toHaveBeenCalledWith(42, expect.objectContaining({
             type: 'SEARCH_RESPONSE',
             results: expect.any(Array)
         }));
 
         // Verify it found our bookmark
-        const response = sendResponse.mock.calls[0][0];
+        const response = mockTabsSendMessage.mock.calls[0][1];
         expect(response.results.length).toBeGreaterThan(0);
         expect(response.results[0].item.title).toBe('Test Bookmark');
     });

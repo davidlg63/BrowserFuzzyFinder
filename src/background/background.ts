@@ -22,7 +22,30 @@ async function updateSearchIndex() {
         bookmarkProvider.getAll(),
         tabProvider.getAll()
     ]);
-    searchEngine.setItems([...tabs, ...bookmarks]);
+
+    // Compute frecency per item via targeted history lookups
+    const allItems = [...tabs, ...bookmarks];
+
+    if (browserAPI?.history) {
+        await Promise.all(allItems.map(async (item) => {
+            try {
+                const visits = await browserAPI.history.getVisits({ url: item.url });
+                const visitCount = visits.length;
+                if (visitCount > 0) {
+                    const lastVisitTime = Math.max(...visits.map((v: any) => v.visitTime ?? 0));
+                    const daysSinceLastVisit = (Date.now() - lastVisitTime) / (1000 * 60 * 60 * 24);
+                    const recencyBonus = Math.max(0, 10 - daysSinceLastVisit);
+                    item.frecency = visitCount + recencyBonus;
+                } else {
+                    item.frecency = 0;
+                }
+            } catch {
+                item.frecency = 0;
+            }
+        }));
+    }
+
+    searchEngine.setItems(allItems);
 }
 
 export const handleMessage = async (
@@ -33,18 +56,23 @@ export const handleMessage = async (
 
     if (message.type === MSG_SEARCH_REQUEST) {
         const req = message as SearchRequest;
-
+        console.log(`Got search request for query ${req.query}`)
         // For now, re-index on every search to be fresh. 
         // Optimization: Cache and invalidation listeners.
         await updateSearchIndex();
 
         const results = searchEngine.search(req.query);
+        console.log(`Results from search engine: ${results}`)
 
-        sendResponse({
-            type: MSG_SEARCH_RESPONSE,
-            results
-        });
-        return true; // Indicates async response
+        // Send results back to the content script via tabs.sendMessage
+        // so it arrives through the content script's onMessage listener.
+        if (sender.tab?.id) {
+            await browserAPI.tabs.sendMessage(sender.tab.id, {
+                type: MSG_SEARCH_RESPONSE,
+                results
+            });
+        }
+        return true;
     }
 
     if (message.type === MSG_OPEN_RESULT) {
@@ -74,69 +102,12 @@ if (typeof browserAPI !== 'undefined' && browserAPI.runtime && browserAPI.runtim
     browserAPI.runtime.onMessage.addListener((message: any, sender: any, sendResponse: any) => {
         console.log('BG: Message received', message);
         handleMessage(message, sender, sendResponse);
+        console.log("returned from handle message")
         return true;
     });
 }
 
-// Handle keyboard shortcut
-if (typeof browserAPI !== 'undefined' && browserAPI.commands) {
-    browserAPI.commands.onCommand.addListener((command: string) => {
-        if (command === '_execute_action') {
-            // Placeholder for future implementation
-        }
-    });
-
-    // Also listen for clicking the extension icon
-    if (browserAPI.action) {
-        browserAPI.action.onClicked.addListener((tab: any) => {
-            if (tab.id) {
-                browserAPI.tabs.sendMessage(tab.id, { type: MSG_TOGGLE_OVERLAY });
-            }
-        });
-    }
-
-    // Also explicit command listener if we change manifest key
-    browserAPI.commands.onCommand.addListener(async (command: string) => {
-        console.log('BG: Command received', command);
-        if (command === 'toggle-search' || command === '_execute_action') {
-            const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
-            console.log('BG: Active tab', tab);
-
-            if (tab && tab.id) {
-                // Check for restricted URLs
-                if (!tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('edge://') || tab.url.startsWith('about:') || tab.url.startsWith('moz-extension://')) {
-                    console.log('BG: Cannot interact with restricted URL', tab.url);
-                    return;
-                }
-
-                try {
-                    await browserAPI.tabs.sendMessage(tab.id, { type: MSG_TOGGLE_OVERLAY });
-                } catch (err: any) {
-                    console.log('BG: Message failed', err);
-                    if (err.message && err.message.includes('Receiving end does not exist')) {
-                        console.log('BG: Injecting content script...');
-                        try {
-                            await browserAPI.scripting.insertCSS({
-                                target: { tabId: tab.id },
-                                files: ['ui.css']
-                            });
-                            await browserAPI.scripting.executeScript({
-                                target: { tabId: tab.id },
-                                files: ['content.js']
-                            });
-                            // Retry sending message
-                            setTimeout(() => {
-                                if (tab.id) {
-                                    browserAPI.tabs.sendMessage(tab.id, { type: MSG_TOGGLE_OVERLAY })
-                                        .catch((e: any) => console.error('BG: Retry failed', e));
-                                }
-                            }, 100);
-                        } catch (injectionErr) {
-                            console.error('BG: Injection failed', injectionErr);
-                        }
-                    }
-                }
-            }
-        }
-    });
-}
+browserAPI.action.onClicked.addListener((tab: any) => {
+    console.log(`extension activated, for tab: ${tab.id}`)
+    browserAPI.tabs.sendMessage(tab.id, { type: MSG_TOGGLE_OVERLAY })
+})

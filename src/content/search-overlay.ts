@@ -97,12 +97,16 @@ export class SearchOverlay {
 
     private handleInput() {
         const query = this.input.value;
-
-        if (this.debounceTimer) clearTimeout(this.debounceTimer);
+        console.log(`query = ${query}`)
+        if (this.debounceTimer) {
+            clearTimeout(this.debounceTimer);
+        }
 
         this.debounceTimer = setTimeout(() => {
             this.searchCallback(query);
         }, 150) as unknown as number;
+
+        this.searchCallback(query);
     }
 
     private handleKeydown(e: KeyboardEvent) {

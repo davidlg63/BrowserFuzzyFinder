@@ -4,6 +4,7 @@ export interface Item {
     title: string;
     url: string;
     type: 'bookmark' | 'tab';
+    frecency?: number;
 }
 
 export interface SearchResult {

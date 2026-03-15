@@ -15,7 +15,7 @@ export class TabProvider {
         // Filtering out tabs without IDs as we can't reliably activate them without ID
         // Filtering out tabs without URL if desired, but for searching title is key. However, plan says {id, title, url}.
 
-        return tabs
+        const result = tabs
             .filter(tab => tab.id !== undefined)
             .map(tab => ({
                 id: String(tab.id), // ID is number in chrome.tabs, but our Item interface uses string
@@ -23,5 +23,8 @@ export class TabProvider {
                 url: tab.url || '',
                 type: 'tab'
             }));
+        console.debug('Found tabs:')
+        console.debug(`${result.map(item => `${item.title}`)}`)
+        return result
     }
 }
